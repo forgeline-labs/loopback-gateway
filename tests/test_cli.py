@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import unittest
 
 import support
@@ -63,6 +64,41 @@ class CliTests(unittest.TestCase):
             "--clock-file",
         ):
             self.assertIn(token, text)
+
+    # -- stdout failures ---------------------------------------------------
+
+    def stdout_commands(self) -> list[list[str]]:
+        config = self.write_config(self.valid_payload())
+        return [["--version"], ["--help"], ["--config", config, "--port", "0"]]
+
+    @unittest.skipUnless(os.path.exists("/dev/full"), "requires /dev/full")
+    def test_full_stdout_is_exit_3(self) -> None:
+        for args in self.stdout_commands():
+            with self.subTest(args=args[0]), open("/dev/full", "wb") as full:
+                result = subprocess.run(
+                    [support.PYTHON, support.SERVE, *args],
+                    stdout=full,
+                    stderr=subprocess.PIPE,
+                    timeout=15,
+                )
+                self.assert_stdout_error(result)
+
+    @unittest.skipUnless(os.name == "posix", "requires a POSIX shell")
+    def test_closed_stdout_is_exit_3(self) -> None:
+        for args in self.stdout_commands():
+            with self.subTest(args=args[0]):
+                result = subprocess.run(
+                    ["sh", "-c", 'exec "$@" >&-', "sh"]
+                    + [support.PYTHON, support.SERVE, *args],
+                    stderr=subprocess.PIPE,
+                    timeout=15,
+                )
+                self.assert_stdout_error(result)
+
+    def assert_stdout_error(self, result: subprocess.CompletedProcess[bytes]) -> None:
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertTrue(result.stderr.startswith(b"error:"), result.stderr)
+        self.assertEqual(result.stderr.count(b"\n"), 1, result.stderr)
 
     # -- argument validation ----------------------------------------------
 

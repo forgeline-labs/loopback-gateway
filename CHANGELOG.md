@@ -12,6 +12,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   bodies are now discarded before the response, and requests whose framing
   cannot be drained safely (`Transfer-Encoding`, duplicate, malformed or
   oversized `Content-Length`) get `Connection: close`.
+- A failed or closed stdout now exits 3 with a single `error:` line instead of
+  exiting 120 or printing a traceback.
 
 ## [0.1.0] - 2026-11-13
 
