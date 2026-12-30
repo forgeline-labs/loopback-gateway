@@ -8,6 +8,7 @@ Standard library only. Target platform: POSIX (Ubuntu, macOS), Python 3.12.
 from __future__ import annotations
 
 import codecs
+import contextlib
 import http.client
 import io
 import json
@@ -71,8 +72,17 @@ class ClockError(Exception):
 
 
 def _write_stdout(text: str) -> None:
-    sys.stdout.buffer.write(text.encode("utf-8"))
-    sys.stdout.buffer.flush()
+    if sys.stdout is None:  # Started with file descriptor 1 closed.
+        raise CliError("cannot write to stdout: stream is closed", 3)
+    try:
+        sys.stdout.buffer.write(text.encode("utf-8"))
+        sys.stdout.buffer.flush()
+    except OSError as exc:
+        # Discard the unwritable buffer, or the exit-time flush turns the status
+        # into 120.
+        with contextlib.suppress(OSError):
+            sys.stdout.close()
+        raise CliError(f"cannot write to stdout: {exc.strerror or exc}", 3) from None
 
 
 def _write_stderr(text: str) -> None:
@@ -185,7 +195,8 @@ def parse_arguments(argv: list[str]) -> dict[str, object]:
                 index += 1
                 break
         if matched is None:
-            raise CliError(f"unrecognized argument: {token}", 2)
+            # Never echoed: it may hold line breaks, undecodable bytes or secrets.
+            raise CliError("unrecognized argument", 2)
 
     if "--config" not in values:
         raise CliError("--config is required", 2)
@@ -542,8 +553,8 @@ def _serve(gateway: Gateway, port: int) -> None:
         raise SystemExit(1) from None
 
     real_port = server.server_address[1]
-    _write_stdout(json.dumps({"port": real_port}, separators=(",", ":")) + "\n")
     try:
+        _write_stdout(json.dumps({"port": real_port}, separators=(",", ":")) + "\n")
         server.serve_forever()
     except KeyboardInterrupt:
         pass
