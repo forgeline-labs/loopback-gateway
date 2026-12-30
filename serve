@@ -195,7 +195,8 @@ def parse_arguments(argv: list[str]) -> dict[str, object]:
                 index += 1
                 break
         if matched is None:
-            raise CliError(f"unrecognized argument: {token}", 2)
+            # Never echoed: it may hold line breaks, undecodable bytes or secrets.
+            raise CliError("unrecognized argument", 2)
 
     if "--config" not in values:
         raise CliError("--config is required", 2)

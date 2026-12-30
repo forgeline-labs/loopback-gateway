@@ -105,6 +105,14 @@ class CliTests(unittest.TestCase):
     def test_unknown_argument_is_exit_2(self) -> None:
         self.assert_cli_error(support.run_cli("--nope"), 2)
 
+    def test_unknown_argument_is_not_echoed(self) -> None:
+        for raw in ("--x\nforged-line", "--x\rforged-line", b"--forged\xff"):
+            with self.subTest(argument=raw):
+                result = support.run_cli(raw)  # type: ignore[arg-type]
+                self.assert_cli_error(result, 2)
+                self.assertNotIn(b"forged", result.stderr)
+                self.assertNotIn(b"\r", result.stderr)
+
     def test_missing_required_arguments_is_exit_2(self) -> None:
         self.assert_cli_error(support.run_cli(), 2)
         self.assert_cli_error(support.run_cli("--config", "x.json"), 2)
